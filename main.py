@@ -231,6 +231,19 @@ class App:
         self.qapp.quit()
 
 
+def request_snip(timeout_ms: int = 300, name: str = SINGLETON) -> bool:
+    """`--snip`: ask the already-running copy to start a snip. True if it answered."""
+    sock = QLocalSocket()
+    sock.connectToServer(name)
+    if not sock.waitForConnected(timeout_ms):
+        return False
+    sock.write(b"snip")
+    sock.waitForBytesWritten(timeout_ms)
+    ok = sock.waitForReadyRead(800) and bytes(sock.readAll()) == b"ok"
+    sock.disconnectFromServer()
+    return ok
+
+
 def main() -> int:
     if "--selftest" in sys.argv:  # used by CI against the built exe / .app
         from config import selftest
@@ -244,6 +257,11 @@ def main() -> int:
         print(__version__)
         return 0
     qapp = QApplication(sys.argv)
+    if "--snip" in sys.argv:  # e.g. bound to a desktop shortcut: trigger the running copy
+        if request_snip():
+            return 0
+        print("PrtSc AI is not running; start it first.", file=sys.stderr)
+        return 1
     if IS_MAC:
         osys.set_accessory_app()  # menu bar only (the .app also sets LSUIElement)
     qapp.setApplicationName("PrtSc AI")
